@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <title>ลิฟต์ตัวสุดท้าย · ชุดออกแบบตัวละครและฉาก</title>
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+  <style>
+    @font-face { font-family: Kanit; font-weight: 800; src: url(fonts/kanit-thai-800-normal.woff2); unicode-range: U+0E00-0E7F; }
+    @font-face { font-family: Kanit; font-weight: 800; src: url(fonts/kanit-latin-800-normal.woff2); unicode-range: U+0000-00FF; }
+  </style>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { noise2D, smoothstep } from "/core/runtime/motion.js";
+import { createInk } from "./toon.js";
+import * as sets from "./scenes.js";
+
+await Promise.all([document.fonts.load("800 80px Kanit", "ลิฟต์"), document.fonts.load("800 80px Kanit", "B4")]);
+const L = 4;
+const CAP = ["ถ้าน้ำทะลักเข้าเมือง", "ทางรอดอยู่สุดถนน", "เหลือลิฟต์ตัวเดียว", "ติดแค่ปุ่ม B4", "ใครยืนอยู่ตรงนั้น", "มีคนมาก่อนเรา", ""];
+const stage = new ExplainerStage({
+  id: "flood-elevator", title: "ลิฟต์ตัวสุดท้าย", duration: CAP.length * L, fps: 30, lang: "th", bg: "#0b1113", aspect: "9:16",
+  captions: CAP.map((text, i) => ({ start: i * L, end: (i + 1) * L, text })).filter(c => c.text),
+});
+const ink = createInk(stage);
+stage.onResize(() => ink.size());
+const S = { street: sets.street(), lobby: sets.lobby(), cabin: sets.cabin(), dark: sets.dark(), shelter: sets.shelter(), cast: sets.cast() };
+const cam = new THREE.PerspectiveCamera(70, 1, .03, 400);
+const hands = {}, rig = new THREE.Group(); cam.add(rig);
+for (const p of ["fist", "open", "point"]) for (const r of [0, 1]) { const a = sets.arm(p, !!r); hands[p + r] = a; rig.add(a); }
+
+// Shots: camera position, look target, vertical fov (portrait, landscape), hands [pose, side, x, y, z, rx, ry, rz].
+const TAUR = 9;
+const SHOTS = [
+  { set: "street", p: [.4, 1.62, -1], l: [-.3, 4.6, 30], f: [84, 62], sway: .04, hands: t => [["open", 1, .22, -.2, -.6, .95, .3, -.15], ["open", 0, -.2, -.33, -.58, .6, -.35, .2]] },
+  { set: "street", p: [.2, 1.62, -8], l: [0, 6.4, -42], f: [84, 60], sway: .07, go: -1.5, hands: t => { const k = Math.sin(t * TAUR); return [["fist", 1, .19, -.27 + k * .07, -.6 - k * .1, .5, .4, .2], ["fist", 0, -.19, -.27 - k * .07, -.6 + k * .1, .5, -.4, -.2]]; } },
+  { set: "lobby", p: [.25, 1.6, -2.7], l: [0, 1.62, 1], f: [80, 58], sway: .03, go: .12, hands: t => [["open", 1, .2, -.26, -.62, .45, .3, .1], ["fist", 0, -.19, -.36, -.58, .5, -.35, -.2]] },
+  { set: "cabin", p: [.2, 1.44, 1.02], l: [1, .98, .47], f: [72, 52], sway: .006, touch: [.965, .99, .52], hands: t => [["point", 1, 0, 0, 0, .42, .2, .1]] },
+  { set: "dark", p: [-.15, 1.55, 1.25], l: [.06, 1.45, -6], f: [62, 40], sway: .012, hands: t => [["open", 0, -.15, -.27, -.62, .45, -.35, .1]] },
+  { set: "shelter", p: [.05, 1.62, .15], l: [.05, .95, -6], f: [80, 56], sway: .015, hands: t => [["open", 1, .21, -.31, -.62, .45, .3, .1], ["open", 0, -.21, -.34, -.62, .45, -.3, -.1]] },
+];
+const NAMES = [["ตัวเอก", "เสื้อกันฝนเหลือง"], ["เงาชั้น B3", "ใส่ชุดเดียวกับเรา"], ["ลุงยาม", "เฝ้าอาคารธารทอง"], ["นักเรียนหญิง", "วิ่งหนีบนถนน"]];
+
+stage.start(t => {
+  const n = Math.min(CAP.length - 1, Math.floor(t / L)), u = t - n * L, sh = SHOTS[n], { W, H, isPortrait: P, ctx } = stage;
+  ctx.clearRect(0, 0, W, H);
+  cam.aspect = W / H;
+  const set = S[sh ? sh.set : "cast"];
+  for (const k in hands) hands[k].visible = false;
+  set.scene.add(cam); set.update(t);
+  if (sh) {
+    const [px, py, pz] = sh.p, k = sh.sway, w = sh.go ? t * TAUR : t * 2;
+    cam.position.set(px + Math.sin(w / 2) * k, py + Math.abs(Math.sin(w / 2)) * k, pz + (sh.go || 0) * u);
+    cam.lookAt(...sh.l); cam.rotateZ(noise2D(t * .8, n, 3) * k * 1.2);
+    cam.fov = sh.f[P ? 0 : 1];
+    for (const [pose, side, x, y, z, rx, ry, rz] of sh.hands(t)) {
+      const h = hands[pose + side]; h.visible = true; h.position.set(P ? x : x * 1.5, y, z); h.rotation.set(rx, ry, rz);
+      if (sh.touch) { // put the fingertip exactly on the button, easing in
+        cam.updateMatrixWorld(); const q = cam.worldToLocal(new THREE.Vector3(...sh.touch)), tip = new THREE.Vector3(-.036, 0, -.15).applyEuler(h.rotation);
+        h.position.copy(q).sub(tip); h.position.z += .12 * (1 - smoothstep(.3, 1.1, u));
+      }
+    }
+    ink.uniforms.lens.value = P ? .16 : .08; ink.uniforms.vig.value = .45;
+  } else {
+    set.who.forEach((p, i) => {
+      const x = P ? (i % 2 ? .78 : -.78) : -1.86 + i * 1.24, y = P ? (i < 2 ? 1.36 : -1.36) : -.1;
+      p.position.set(x, y, 0); p.rotation.y = [.35, 0, -.25, -.35][i]; set.discs[i].position.set(x, y + .004, 0);
+    });
+    cam.position.set(0, P ? .9 : 1, 9); cam.lookAt(0, P ? .75 : .72, 0); cam.fov = P ? 37 : 19;
+    ink.uniforms.lens.value = 0; ink.uniforms.vig.value = .08;
+  }
+  cam.updateProjectionMatrix();
+  ink.render(set.scene, cam);
+  set.scene.remove(cam);
+  const text = (s, x, y, size, color, o = {}) => stage.drawText(s, x, y, { size, weight: 800, family: "Kanit, Loma, sans-serif", color, align: "center", strokeColor: "#120d12", strokeWidth: size * .2, ...o });
+  if (sh) {
+    const pop = 1 + .12 * (1 - smoothstep(0, .14, u));
+    text(CAP[n], W / 2, P ? H * .655 : H * .83, (P ? 96 : 76) * pop, n % 2 ? "#ffd84a" : "#ffffff");
+  } else {
+    set.who.forEach((p, i) => {
+      const v = p.position.clone().project(cam), x = (v.x * .5 + .5) * W, y = (.5 - v.y * .5) * H;
+      text(NAMES[i][0], x, y + (P ? 74 : 86), P ? 54 : 46, "#ffd84a"); text(NAMES[i][1], x, y + (P ? 124 : 136), P ? 34 : 30, "#ffffff");
+    });
+  }
+});
+window.READY = true;
+</script>
+</body>
+</html>
