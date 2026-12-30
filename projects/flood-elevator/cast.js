@@ -1,10 +1,13 @@
 // First-person hands and full-body characters.
 import * as THREE from "three";
-import { V, toon, flat, add, sdf, box, BALL } from "./toon.js";
+import { V, toon, flat, add, sdf as rawSdf, box, BALL } from "./toon.js";
 const SKIN = "#e9a87c";
 const skin = c => toon(c || SKIN);
 const cache = new Map();
 const once = (key, f) => cache.get(key) || (cache.set(key, f()), cache.get(key));
+
+// Identical limbs are shared between characters and run phases.
+const sdf = (...a) => once(JSON.stringify(a), () => rawSdf(...a));
 
 // Right hand: fingers along -z, palm facing -y, thumb towards -x. Units are metres.
 const CURL = { fist: [[1.25, 1.5, 1], [1.3, 1.5, 1], [1.3, 1.5, 1], [1.35, 1.5, 1]],

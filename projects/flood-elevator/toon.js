@@ -137,15 +137,30 @@ export function createInk(stage) {
       }` }));
   const ps = new THREE.Scene(); ps.add(post); post.frustumCulled = false;
   const pc = new THREE.Camera();
+  // Optional camera blur: a directional smear for whip pans plus a zoom blur for speed.
+  const mid = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+  const bu = { c: { value: mid.texture }, dir: { value: new THREE.Vector2() }, zoom: { value: 0 }, fade: { value: 1 } };
+  const bs = new THREE.Scene(), bq = new THREE.Mesh(post.geometry, new THREE.ShaderMaterial({
+    uniforms: bu, depthTest: false,
+    vertexShader: `varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
+    fragmentShader: `varying vec2 v; uniform sampler2D c; uniform vec2 dir; uniform float zoom, fade;
+      void main(){
+        vec2 q = v - vec2(.5, .52); vec2 d = dir + q * zoom * smoothstep(.12, .6, length(q)); vec3 s = vec3(0.);
+        float j = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) - .5;
+        for (int i = 0; i < 24; i++) s += texture2D(c, clamp(v + d * ((float(i) + j) / 23. - .5), .001, .999)).rgb;
+        gl_FragColor = vec4(s / 24. * fade, 1.);
+        #include <colorspace_fragment>
+      }` }));
+  bq.frustumCulled = false; bs.add(bq);
   const size = () => {
     const { W, H } = stage;
     renderer.setSize(W, H, false);
-    color.setSize(W, H); geom.setSize(W * 1.5, H * 1.5);
+    color.setSize(W, H); geom.setSize(W * 1.5, H * 1.5); mid.setSize(W, H);
     u.px.value.set(1 / W, 1 / H); u.asp.value = W / H;
   };
   size();
   return {
-    renderer, size, uniforms: u,
+    renderer, size, uniforms: u, blur: bu,
     // Layer 1 holds sky and glow meshes that must not receive ink.
     render(scene, cam) {
       const sky = scene.background; scene.background = null; scene.overrideMaterial = gMat;
@@ -153,7 +168,9 @@ export function createInk(stage) {
       renderer.setRenderTarget(geom); renderer.render(scene, cam);
       scene.overrideMaterial = null; scene.background = sky; cam.layers.enable(1);
       renderer.setRenderTarget(color); renderer.render(scene, cam);
-      renderer.setRenderTarget(null); renderer.render(ps, pc);
+      const smear = bu.dir.value.lengthSq() > 1e-7 || bu.zoom.value > 0 || bu.fade.value < 1;
+      renderer.setRenderTarget(smear ? mid : null); renderer.render(ps, pc);
+      if (smear) { renderer.setRenderTarget(null); renderer.render(bs, pc); }
     },
   };
 }

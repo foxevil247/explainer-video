@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <title>ลิฟต์ตัวสุดท้าย · ตัวอย่าง 10 วินาทีแรก</title>
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+  <style>
+    @font-face { font-family: Kanit; font-weight: 800; src: url(fonts/kanit-thai-800-normal.woff2); unicode-range: U+0E00-0E7F; }
+    @font-face { font-family: Kanit; font-weight: 800; src: url(fonts/kanit-latin-800-normal.woff2); unicode-range: U+0000-00FF; }
+  </style>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { clamp, lerp, noise2D, smoothstep, smootherstep } from "/core/runtime/motion.js";
+import { createInk } from "./toon.js";
+import * as sets from "./scenes.js";
+
+await Promise.all([document.fonts.load("800 80px Kanit", "ลิฟต์"), document.fonts.load("800 80px Kanit", "B4")]);
+// Footfalls land every third of a second; both hard cuts sit on one.
+const STEP = 1 / 3, WHIP = [2.32, 2.74], CUT2 = 14 * STEP, CUT3 = 19 * STEP, GRAB = 7.85, END = 10;
+const CAP = [[.25, 2.25, "ถ้าน้ำทะลักเข้าเมือง"], [2.95, 4.5, "ทางรอดอยู่สุดถนน"], [4.75, 6.15, "วิ่ง!"], [6.55, 7.75, "รอด้วย!"], [8.25, 9.85, "เหลือลิฟต์ตัวเดียว"]];
+const stage = new ExplainerStage({ id: "flood-elevator-10s", title: "ลิฟต์ตัวสุดท้าย · 10 วินาทีแรก", duration: END, fps: 30, lang: "th", bg: "#0b1113", aspect: "9:16",
+  captions: CAP.map(([start, end, text]) => ({ start, end, text })) });
+const ink = createInk(stage); stage.onResize(() => ink.size());
+const S = { street: sets.street(), lobby: sets.lobby() };
+const cam = new THREE.PerspectiveCamera(70, 1, .03, 400); cam.rotation.order = "YXZ";
+const hands = {}; for (const p of ["fist", "open"]) for (const r of [0, 1]) { const a = sets.arm(p, !!r); hands[p + r] = a; cam.add(a); }
+
+const yawAt = t => Math.PI * (1 - smootherstep(WHIP[0], WHIP[1], t));
+// Position along the street: backing away, then sprinting; the second run shot starts further on.
+const streetZ = t => t < CUT2 ? -1 - .35 * Math.min(t, 2.5) - 5.2 * Math.pow(Math.max(0, t - 2.5), 1.25) / 1.25 : -23.4 - 5.6 * (t - CUT2);
+const streetX = t => t < CUT2 ? .2 : .45 - .25 * smoothstep(CUT2, CUT3, t);
+const lobbyZ = t => t < GRAB ? lerp(-6.2, -1.12, 1 - Math.pow(1 - clamp((t - CUT3) / (GRAB - CUT3), 0, 1), 1.6)) : -1.12 + .5 * smootherstep(8.6, 9.9, t);
+const doorAt = t => t < GRAB ? lerp(.92, .2, smoothstep(CUT3 + .1, GRAB, t)) : t < GRAB + .22 ? .2 - .03 * Math.sin((t - GRAB) * 60) * (1 - (t - GRAB) / .22) : lerp(.2, .96, smootherstep(GRAB + .22, GRAB + 1, t));
+
+stage.start(t => {
+  const { W, H, isPortrait: P, ctx } = stage; ctx.clearRect(0, 0, W, H);
+  const lobby = t >= CUT3, set = lobby ? S.lobby : S.street, run = lobby ? 1 - smoothstep(GRAB - .35, GRAB, t) : smoothstep(2.55, 2.9, t);
+  const beat = Math.abs(Math.sin(Math.PI * t / STEP)), side = Math.sin(Math.PI * t / STEP), n = (a, s) => noise2D(t * a, s, 7);
+  const calm = 1 - run, hush = lobby ? .4 : 1;
+  let pitch, z, x, fov;
+  if (lobby) { z = lobbyZ(t); x = .22 * (1 - smoothstep(CUT3, GRAB, t)); pitch = lerp(.0, -.04, smoothstep(CUT3, GRAB, t)); fov = P ? lerp(74, 82, smoothstep(CUT3, GRAB, t)) : 58; }
+  else if (t < CUT2) { z = streetZ(t); x = streetX(t); pitch = lerp(.1 + .09 * smoothstep(0, 2.2, t), .1, smoothstep(WHIP[0], WHIP[1], t)); fov = P ? 84 : 60; }
+  else { z = streetZ(t); x = streetX(t); pitch = .06; fov = P ? 72 : 50; }
+  cam.position.set(x + side * .055 * run + n(.7, 1) * .04 * calm, 1.56 + beat * .085 * run + n(.9, 2) * .02 * calm, z);
+  // The hit of the hand stopping the doors gives one short jolt.
+  const jolt = t > GRAB ? Math.exp(-(t - GRAB) * 9) * Math.sin((t - GRAB) * 55) : 0;
+  const rumble = lobby ? 0 : .012 * smoothstep(.2, 2.2, t) * (1 - smoothstep(3, 5, t));
+  const yaw = lobby ? Math.PI : yawAt(t);
+  cam.rotation.set(pitch + (beat - .5) * .035 * run + n(11, 3) * rumble + jolt * .02, yaw + side * .022 * run + n(.8, 4) * .02 * calm * hush, side * .028 * run + n(9, 5) * rumble + .12 * Math.sin(Math.PI * clamp((t - WHIP[0]) / (WHIP[1] - WHIP[0]), 0, 1)));
+  cam.aspect = W / H; cam.fov = fov; cam.updateProjectionMatrix();
+
+  // Whip smear follows the real angular speed over a half-open shutter.
+  const vel = lobby ? 0 : (yawAt(t + .008) - yawAt(t - .008)) / .016;
+  ink.blur.dir.value.set(clamp(vel / 60 / (fov * Math.PI / 180 * (P ? .62 : 1.6)), -.3, .3), 0);
+  ink.blur.zoom.value = .045 * run * (Math.abs(vel) > .5 ? 0 : 1); ink.blur.fade.value = 1 - smoothstep(9.8, 9.97, t);
+  ink.uniforms.lens.value = P ? .16 : .08; ink.uniforms.vig.value = .45;
+
+  for (const k in hands) hands[k].visible = false;
+  const show = (pose, r, px, py, pz, rx, ry, rz) => { const h = hands[pose + r]; h.visible = true; h.position.set(P ? px : px * 1.45, py, pz); h.rotation.set(rx, ry, rz); };
+  if (!lobby && t < 2.5) { const b = smoothstep(0, .5, t), fear = n(6, 8) * .01, d = -.25 * smoothstep(2.3, 2.5, t); show("open", 1, .22, lerp(-.45, -.2, b) + fear + d, -.6, .95, .3, -.15); show("open", 0, -.2, lerp(-.55, -.33, b) - fear + d, -.58, .6, -.35, .2); }
+  else if (t < GRAB - .4) { const up = lobby ? 1 : smoothstep(2.55, 2.85, t); for (const r of [1, 0]) { const s = r ? 1 : -1, k = side * s; show("fist", r, .19 * s, -.27 - (1 - up) * .4 + k * .085, -.58 - k * .12, .5 + k * .12, .4 * s, .2 * s); } }
+  else { // lunge: the right hand shoots into the gap, holds, then lowers as the doors open
+    const a = smootherstep(GRAB - .4, GRAB, t), b = smootherstep(GRAB + .3, GRAB + 1.1, t);
+    show("open", 1, lerp(lerp(.19, .045, a), .2, b), lerp(lerp(-.3, -.12, a), -.32, b) + jolt * .01, lerp(lerp(-.45, -.92, a), -.62, b), lerp(lerp(.5, .3, a), .45, b), lerp(lerp(.4, .06, a), .3, b), lerp(1.1 * a, .1, b));
+    show("fist", 0, -.19, lerp(-.3, -.42, a) + .05 * b, -.56, .5, -.35, -.2);
+  }
+
+  if (lobby) set.update(t, { open: doorAt(t) });
+  else {
+    const splash = []; const s0 = Math.floor(t / STEP);
+    if (t > 2.7) for (let i = 0; i < 3; i++) { const ft = (s0 - i) * STEP; if (ft > 2.6 && !(t >= CUT2 && ft < CUT2) && streetZ(ft) > -30) splash.push({ x: streetX(ft) + ((s0 - i) % 2 ? .22 : -.22), z: streetZ(ft) - 1.5, age: t - ft }); }
+    set.update(t, { wave: 32 - 7 * t, adv: 1.75 * t, splash });
+  }
+  set.scene.add(cam); ink.render(set.scene, cam); set.scene.remove(cam);
+
+  const i = CAP.findIndex(([a, b]) => t >= a && t < b);
+  if (i >= 0) {
+    const [a, , s] = CAP[i], u = t - a, shout = s.endsWith("!");
+    const size = (shout ? 150 : 96) * (P ? 1 : .8) * (1 + (shout ? .35 : .12) * (1 - smoothstep(0, .14, u)));
+    stage.drawText(s, W / 2, P ? H * .665 : H * .85, { size, weight: 800, family: "Kanit, Loma, sans-serif", color: i % 2 ? "#ffd84a" : "#ffffff", align: "center", strokeColor: "#120d12", strokeWidth: size * .2 });
+  }
+});
+window.READY = true;
+</script>
+</body>
+</html>

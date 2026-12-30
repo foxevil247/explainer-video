@@ -141,8 +141,12 @@ export function street() {
   const put = (o, x, y, z, r, q = 0) => { o.position.set(x, y, z); o.rotation.set(0, r, q); s.add(o); return o; };
   put(car("#b9433a"), -3.4, .05, -9, .25, .05); put(car("#dfe3e2"), -3.3, .1, 13, 2.9, -.06); const tt = put(tuktuk(), 3.1, .1, -14, 2.7, .05);
   put(car("#3f7f6d"), 3.2, .12, 21, .3, .08);
-  const run = [["#e2557f", "#26324a", -1.5, -19, 0, "#3a2418", 1], ["#3d78c2", "#4b4036", 1.7, -23, 1.7, "#17151a", 0], ["#f3efe4", "#1f2c55", -.1, -27, 3, "#17151a", 1], ["#5a9a55", "#5b4a3a", 2.6, 9.5, 1, "#8d8880", 0], ["#e8883a", "#33415c", -1.7, 7.5, 2.4, "#17151a", 1]].map(([coat, legs, x, z, ph, hair, long], i) => {
-    const poses = [0, 1].map(q => { const d = q ? -1 : 1; const p = person({ coat, legs, hair, long, run: 1, armL: -.7 * d, armR: .7 * d, legL: .75 * d, legR: -.6 * d, kneeL: d > 0 ? .25 : 1.1, kneeR: d > 0 ? 1.1 : .25, mood: 1, shoe: "#e8e4da" }); put(p, x, 0, z, i > 2 ? Math.PI : Math.PI); p.rotation.x = -.12; return p; });
+  const run = [["#e2557f", "#26324a", -1.5, -19, 0, "#3a2418", 1], ["#3d78c2", "#4b4036", 1.7, -23, 1.7, "#17151a", 0], ["#f3efe4", "#1f2c55", -.1, -27, 3, "#17151a", 1, "#a33b3b"], ["#5a9a55", "#5b4a3a", 2.6, 9.5, 1, "#8d8880", 0], ["#e8883a", "#33415c", -1.7, 7.5, 2.4, "#17151a", 1]].map(([coat, legs, x, z, ph, hair, long, bag]) => {
+    const poses = Array.from({ length: 8 }, (_, q) => {
+      const a = q / 8 * TAU, k = Math.sin(a), up = Math.cos(a);
+      const p = person({ coat, legs, hair, long, bag, run: 1, armL: -.75 * k, armR: .75 * k, legL: .75 * k, legR: -.75 * k, kneeL: .25 + 1.05 * Math.max(0, up), kneeR: .25 + 1.05 * Math.max(0, -up), mood: 1, shoe: "#e8e4da" });
+      put(p, x, 0, z, Math.PI); p.rotation.x = -.12; return p;
+    });
     return { poses, z, ph };
   });
   // The wave: a curling wall of brown water with a scalloped foam crest.
@@ -161,10 +165,20 @@ export function street() {
   const foam = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), toon("#f4eddc"), 420), J = new THREE.Object3D(); foam.frustumCulled = false; wave.add(foam);
   const fr = Array.from({ length: 420 }, () => [rng(), rng(), rng(), rng()]);
   const debris = [["#b9433a", 1.6, .5, 1], ["#8a5a34", 2.2, .15, .5], ["#e0b23a", .7, .7, .7], ["#8a5a34", 1.8, .12, .4], ["#3f7f6d", 1, 1, .4]].map(([c, a, b, d]) => box(wave, toon(c), 0, 0, 0, a, b, d));
-  return { scene: s, update(t) {
+  const drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), toon("#cbb894"), 48); drops.frustumCulled = false; drops.castShadow = false; s.add(drops);
+  // o.wave: z of the wave, o.adv: metres the crowd has run, o.splash: [{ x, z, age }] footfalls.
+  return { scene: s, update(t, o = {}) {
+    const adv = o.adv ?? (t % 4) * 1.2, feet = o.splash || [];
     water.uniforms.t.value = wmat.uniforms.t.value = t;
-    for (const r of run) { const q = Math.sin(t * 9 + r.ph) > 0 ? 0 : 1; r.poses.forEach((p, i) => { p.visible = i === q; p.position.z = r.z - (t % 4) * 1.2; p.position.y = Math.abs(Math.sin(t * 9 + r.ph)) * .08; }); }
-    wave.position.set(0, 0, 31 - (t % 4) * 2.2); tt.rotation.z = .05 + .03 * Math.sin(t * 2);
+    for (const r of run) { const ph = (t * 10.5 + r.ph) / TAU, q = Math.floor((ph - Math.floor(ph)) * 8); r.poses.forEach((p, i) => { p.visible = i === q; p.position.z = r.z - adv; p.position.y = Math.abs(Math.cos(ph * TAU)) * .09; }); }
+    wave.position.set(0, 0, o.wave ?? 31 - (t % 4) * 2.2); tt.rotation.z = .05 + .03 * Math.sin(t * 2);
+    for (let i = 0; i < 48; i++) {
+      const f = feet[Math.floor(i / 16)], h = fr[i], a = f ? f.age : 9;
+      const y = .3 + (1.6 + h[1] * 2.2) * a - 5.5 * a * a;
+      if (f) J.position.set(f.x + (h[0] - .5) * (.3 + a * 4), y, f.z - (h[2] * 2.6 - .4) * a);
+      J.scale.setScalar(f && y > .2 ? .012 + h[3] * .03 : 0); J.updateMatrix(); drops.setMatrixAt(i, J.matrix);
+    }
+    drops.instanceMatrix.needsUpdate = true;
     fr.forEach(([a, b, c, d], i) => {
       const k = crest[Math.floor(a * NX)], low = i > 330, sz = low ? .35 + c * .5 : .28 + c * c * .75;
       J.position.set(k[0] + d - .5, low ? .3 + b * .5 : k[1] + .35 - b * b * 1.7 + .12 * Math.sin(t * 5 + i), low ? -3.2 - c * 1.6 : k[2] - .3 + (d - .5) * 1.5 + b * .3);
@@ -212,13 +226,13 @@ export function lobby() {
   wallWithHole(s, toon("#24474a"), 9, 4); box(s, toon("#7a4a2c"), -3, .5, -.1, 4, 1, .1); box(s, toon("#7a4a2c"), 3, .5, -.1, 4, 1, .1);
   add(s, PLANE, toon("#fff", { map: tiles("#c9b48c", "#6d5a40", 9) }), 0, 0, -4, 9, 8, 1, -Math.PI / 2);
   const pool = add(s, PLANE, w, 0, .05, -4.9, 9, 6, 1, -Math.PI / 2); pool.castShadow = false;
-  lift(s, { open: .92 }); bulb(s, "#ffe9c0", 5, 0, 2.2, 1); bulb(s, "#ffdca8", 2.6, 0, 2.6, -1.6, 7);
+  const car_ = lift(s, { open: .92 }), doors = [-1, 1].map(q => car_.getObjectByName("door" + q)); bulb(s, "#ffe9c0", 5, 0, 2.2, 1); bulb(s, "#ffdca8", 2.6, 0, 2.6, -1.6, 7);
   box(s, toon("#f2b233"), 0, 2.98, -.28, 1.5, .46, .32); add(s, PLANE, flat("#fff", { map: word("ลิฟต์", "#5a1c00", "#ffc94a", 512, 160, 130) }), 0, 2.98, -.445, 1.44, .42, 1, 0, Math.PI);
   box(s, toon("#15131a"), 0, 2.53, -.16, .62, .28, .1); add(s, PLANE, flat("#fff", { map: word("▼ G", "#ffab2e", "#15131a", 256, 116, 92) }), 0, 2.53, -.215, .58, .25, 1, 0, Math.PI);
   glow(s, "#ffb347", .32, 0, 1.4, -.5, 5, 5).rotation.y = Math.PI;
   add(s, PLANE, toon("#fff", { map: word("บันไดหนีไฟ ✕", "#fff", "#c8372d", 512, 200, 74) }), -2.25, 1.9, -.09, 1.3, .5, 1, 0, Math.PI);
   add(s, CYL, toon("#b5583a"), 1.95, .3, -.55, .3, .6, .3); for (let i = 0; i < 9; i++) add(s, BALL, toon(i % 2 ? "#3f8a4e" : "#5aa85e"), 1.95 + Math.cos(i * 2.4) * .28, 1 + i * .07, -.55 + Math.sin(i * 2.4) * .2, .13, .42, .07, Math.sin(i) * .5, i, Math.cos(i * 2.4) * -.7);
-  return { scene: s, update(t) { w.uniforms.t.value = -t; } };
+  return { scene: s, update(t, o = {}) { w.uniforms.t.value = -t; doors.forEach((d, i) => { d.position.x = (i ? 1 : -1) * (.4 + (o.open ?? .92) * .74); }); } };
 }
 export function cabin() {
   const s = lit("#0c1416", "#fff0c0", .9, "#cfe8dc", "#7a4a30", 1.15, [-1.4, 5, 3.2], 3);
