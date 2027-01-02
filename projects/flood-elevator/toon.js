@@ -139,16 +139,16 @@ export function createInk(stage) {
   const pc = new THREE.Camera();
   // Optional camera blur: a directional smear for whip pans plus a zoom blur for speed.
   const mid = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
-  const bu = { c: { value: mid.texture }, dir: { value: new THREE.Vector2() }, zoom: { value: 0 }, fade: { value: 1 } };
+  const bu = { c: { value: mid.texture }, dir: { value: new THREE.Vector2() }, zoom: { value: 0 }, fade: { value: 1 }, tint: { value: new THREE.Vector4(0, 0, 0, 0) }, wob: { value: 0 }, flash: { value: 0 } };
   const bs = new THREE.Scene(), bq = new THREE.Mesh(post.geometry, new THREE.ShaderMaterial({
     uniforms: bu, depthTest: false,
     vertexShader: `varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
-    fragmentShader: `varying vec2 v; uniform sampler2D c; uniform vec2 dir; uniform float zoom, fade;
+    fragmentShader: `varying vec2 v; uniform sampler2D c; uniform vec2 dir; uniform float zoom, fade, wob, flash; uniform vec4 tint;
       void main(){
-        vec2 q = v - vec2(.5, .52); vec2 d = dir + q * zoom * smoothstep(.12, .6, length(q)); vec3 s = vec3(0.);
+        vec2 w = v + .006 * step(.001, wob) * vec2(sin(v.y * 14. + wob * 2.1), cos(v.x * 11. + wob * 1.7)); vec2 q = v - vec2(.5, .52); vec2 d = dir + q * zoom * smoothstep(.12, .6, length(q)); vec3 s = vec3(0.);
         float j = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) - .5;
-        for (int i = 0; i < 24; i++) s += texture2D(c, clamp(v + d * ((float(i) + j) / 23. - .5), .001, .999)).rgb;
-        gl_FragColor = vec4(s / 24. * fade, 1.);
+        for (int i = 0; i < 24; i++) s += texture2D(c, clamp(w + d * ((float(i) + j) / 23. - .5), .001, .999)).rgb;
+        s = mix(s / 24., tint.rgb, tint.a * (.55 + .45 * smoothstep(.1, .75, length(q)))); gl_FragColor = vec4(mix(s, vec3(1., .97, .88), flash) * fade, 1.);
         #include <colorspace_fragment>
       }` }));
   bq.frustumCulled = false; bs.add(bq);
@@ -168,7 +168,7 @@ export function createInk(stage) {
       renderer.setRenderTarget(geom); renderer.render(scene, cam);
       scene.overrideMaterial = null; scene.background = sky; cam.layers.enable(1);
       renderer.setRenderTarget(color); renderer.render(scene, cam);
-      const smear = bu.dir.value.lengthSq() > 1e-7 || bu.zoom.value > 0 || bu.fade.value < 1;
+      const smear = bu.dir.value.lengthSq() > 1e-7 || bu.zoom.value > 0 || bu.fade.value < 1 || bu.tint.value.w > 0 || bu.flash.value > 0;
       renderer.setRenderTarget(smear ? mid : null); renderer.render(ps, pc);
       if (smear) { renderer.setRenderTarget(null); renderer.render(bs, pc); }
     },

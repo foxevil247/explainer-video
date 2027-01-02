@@ -50,6 +50,7 @@ const waterMat = () => new THREE.ShaderMaterial({
 
 // --- 1 & 2 · street ---------------------------------------------------------
 const SHOPS = [["ข้าวแกงป้านิ่ม", "#fff", "#c8372d"], ["ซ่อมนาฬิกา", "#ffe27a", "#1d4f7c"], ["ร้านยาใจดี", "#fff", "#2f8a57"], ["ก๋วยเตี๋ยวเรือ", "#7a1f12", "#ffc93c"], ["ตัดผมชาย", "#fff", "#7b3f8c"], ["กาแฟโบราณ", "#fbe9c7", "#5b3522"], ["ร้านทอง", "#ffd84a", "#b3151b"], ["เครื่องเขียน", "#fff", "#e0762a"]];
+const SHOPS_EN = [["FOOD CORNER", "#fff", "#c8372d"], ["CAFE 24", "#ffe27a", "#1d4f7c"], ["DRUG STORE", "#fff", "#2f8a57"], ["GOLD SHOP", "#7a1f12", "#ffc93c"], ["HAIR SALON", "#fff", "#7b3f8c"], ["BOOK STORE", "#fbe9c7", "#5b3522"], ["TOYS & CO", "#ffd84a", "#b3151b"], ["SHOE WORLD", "#fff", "#e0762a"]];
 const WALLS = ["#e6cfa3", "#d9a48a", "#a9c4b4", "#e8dcc4", "#c9b6cf", "#efc27b"];
 function shopTex(k, rng) {
   return tex(512, 1024, (c, w, h) => {
@@ -92,7 +93,7 @@ function tuktuk() {
   add(g, CYL, k, 0, .32, 1.05, .32, .14, .32, 0, 0, Math.PI / 2); add(g, BALL, flat("#fff3b0"), 0, 1.02, .98, .13, .13, .08);
   return g;
 }
-export function street() {
+export function street({ en } = {}) {
   const s = lit("#aeb9bd", "#fff1d6", 2.1, "#dfeaf0", "#8f7a5c", 1.35, [10, 22, 12], 34);
   const rng = createRng("street"), water = waterMat();
   const sky = add(s, BALL, flat("#fff", { side: THREE.BackSide, map: vgrad([[0, "#6f838d"], [.36, "#93a5aa"], [.5, "#e6dcc0"], [1, "#e6dcc0"]]) }), 0, 0, 0, 150, 150, 150);
@@ -110,7 +111,7 @@ export function street() {
     const side_ = toon(WALLS[k % 6]), front = toon("#fff", { map: tx[k % 6] });
     const m = new THREE.Mesh(BOX, side > 0 ? [side_, front, side_, side_, side_, side_] : [front, side_, side_, side_, side_, side_]);
     m.position.set(x, h / 2, z); m.scale.set(5, h, 5.15); m.castShadow = m.receiveShadow = true; s.add(m);
-    const [a, f, b] = SHOPS[(k * 3 + 1) % 8], sign = toon("#fff", { map: word(a, f, b) });
+    const [a, f, b] = (en ? SHOPS_EN : SHOPS)[(k * 3 + 1) % 8], sign = toon("#fff", { map: word(a, f, b) });
     box(s, toon(b), side * 5.95, 2.95, z, .22, .85, 4.5); add(s, PLANE, sign, side * 5.83, 2.95, z, 4.4, .78, 1, 0, -side * Math.PI / 2);
     box(s, toon(["#d9483b", "#2f8a57", "#f2b233"][k % 3]), side * 5.45, 2.3, z, 1.5, .07, 4.6, 0, 0, side * .28);
     if (k % 2) { box(s, toon("#e4e6e2"), side * 5.85, 5.1 + k % 3, z + 1.2, .45, .6, .95); }
@@ -133,10 +134,10 @@ export function street() {
     c.strokeStyle = "#e9e4d2"; c.lineWidth = 16; c.strokeRect(0, 0, q, q); c.fillStyle = "#28505c"; c.fillRect(0, 214, q, 34);
   }, 9, 14);
   box(s, toon("#fff", { map: glass }), 0, 33, -50, 23, 54, 14); box(s, toon("#d8cbb0"), 0, 3, -49.5, 24, 6, 14);
-  box(s, toon("#6a2f1f"), 0, 4.9, -41.2, 9.4, 1.5, 3.2); add(s, PLANE, toon("#fff", { map: word("อาคารธารทอง", "#ffd35c", "#6a2f1f", 1024, 160, 128) }), 0, 4.9, -39.58, 9, 1.4);
+  box(s, toon("#6a2f1f"), 0, 4.9, -41.2, 9.4, 1.5, 3.2); add(s, PLANE, toon("#fff", { map: word(en ? "GOLDEN TOWER" : "อาคารธารทอง", "#ffd35c", "#6a2f1f", 1024, 160, 128) }), 0, 4.9, -39.58, 9, 1.4);
   add(s, PLANE, flat("#ffc46b"), 0, 2.1, -42.45, 8.4, 4.1); for (let i = 0; i < 6; i++) box(s, toon("#3b2a24"), -4.2 + i * 1.68, 2.1, -42.4, .16, 4.2, .12);
   box(s, flat("#fff4cd"), 0, 1.5, -42.42, 1.5, 2.9, .06); for (const q of [-4.3, 4.3]) add(s, CYL, toon("#e8dcc4"), q, 2.1, -40.1, .3, 4.2, .3);
-  glow(s, "#ff9c3a", .55, 0, 2.4, -39, 17, 10);
+  const doorGlow = glow(s, "#ff9c3a", .55, 0, 2.4, -39, 17, 10);
   // Traffic and people.
   const put = (o, x, y, z, r, q = 0) => { o.position.set(x, y, z); o.rotation.set(0, r, q); s.add(o); return o; };
   put(car("#b9433a"), -3.4, .05, -9, .25, .05); put(car("#dfe3e2"), -3.3, .1, 13, 2.9, -.06); const tt = put(tuktuk(), 3.1, .1, -14, 2.7, .05);
@@ -169,8 +170,8 @@ export function street() {
   // o.wave: z of the wave, o.adv: metres the crowd has run, o.splash: [{ x, z, age }] footfalls.
   return { scene: s, update(t, o = {}) {
     const adv = o.adv ?? (t % 4) * 1.2, feet = o.splash || [];
-    water.uniforms.t.value = wmat.uniforms.t.value = t;
-    for (const r of run) { const ph = (t * 10.5 + r.ph) / TAU, q = Math.floor((ph - Math.floor(ph)) * 8); r.poses.forEach((p, i) => { p.visible = i === q; p.position.z = r.z - adv; p.position.y = Math.abs(Math.cos(ph * TAU)) * .09; }); }
+    water.uniforms.t.value = wmat.uniforms.t.value = t; doorGlow.material.opacity = .55 * (o.haze ?? 1);
+    for (const r of run) { const ph = (t * 10.5 + r.ph) / TAU, q = Math.floor((ph - Math.floor(ph)) * 8); r.poses.forEach((p, i) => { p.visible = i === q && o.crowd !== false; p.position.z = r.z - adv; p.position.y = Math.abs(Math.cos(ph * TAU)) * .09; }); }
     wave.position.set(0, 0, o.wave ?? 31 - (t % 4) * 2.2); tt.rotation.z = .05 + .03 * Math.sin(t * 2);
     for (let i = 0; i < 48; i++) {
       const f = feet[Math.floor(i / 16)], h = fr[i], a = f ? f.age : 9;
@@ -295,4 +296,4 @@ export function cast() {
   const discs = who.map(() => { const d = add(s, new THREE.CircleGeometry(.52, 48), toon("#b7c9bb"), 0, .005, 0, 1, 1, 1, -Math.PI / 2); d.layers.set(1); return d; });
   return { scene: s, who, discs, update() {} };
 }
-export { arm, STICK };
+export { arm, STICK, lit, bulb, glow, vgrad, word, tiles, mint, waterMat, car };

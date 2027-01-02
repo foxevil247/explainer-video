@@ -9,7 +9,7 @@ const cache = new Map();
 const once = (key, f) => cache.get(key) || (cache.set(key, f()), cache.get(key));
 
 // Identical limbs are shared between characters and run phases.
-const sdf = (...a) => once(JSON.stringify(a), () => rawSdf(...a));
+export const sdf = (...a) => once(JSON.stringify(a), () => rawSdf(...a));
 
 // Right hand: fingers along -z, palm facing -y, thumb towards -x. Units are metres.
 const CURL = { fist: [[1.25, 1.5, 1], [1.3, 1.5, 1], [1.3, 1.5, 1], [1.35, 1.5, 1]],

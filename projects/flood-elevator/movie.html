@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>The Last Elevator</title>
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+  <style>@font-face { font-family: Kanit; font-weight: 800; src: url(fonts/kanit-latin-800-normal.woff2); }</style>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { clamp, createRng, lerp, noise2D } from "/core/runtime/motion.js";
+import { V, toon, flat, add, box, BALL, CYL, createInk } from "./toon.js";
+import { arm, sdf } from "./cast.js";
+import { Actor, REST } from "./rig.js";
+import { street } from "./scenes.js";
+import * as sets from "./sets.js";
+import { SHOTS } from "./shots.js";
+
+await document.fonts.load("800 80px Kanit", "B4");
+const TOTAL = 360, used = SHOTS.reduce((s, x) => s + x[0], 0); SHOTS[SHOTS.length - 1][0] = TOTAL - used;
+let acc = 0; const START = SHOTS.map(s => { const a = acc; acc += s[0]; return a; });
+const stage = new ExplainerStage({ id: "the-last-elevator", title: "The Last Elevator", duration: TOTAL, fps: 24, lang: "en", bg: "#000000", aspect: "16:9" });
+const score = { total: TOTAL, cuts: START, cues: [], events: [], steps: [] };
+SHOTS.forEach(([d, , , o = {}], i) => { const a = START[i]; if (o.m) score.cues.push([a, o.m]); for (const [t, n, g] of o.ev || []) score.events.push([a + t, n, g]); if (o.st) score.steps.push([a + o.st[0], a + o.st[1], o.st[2], o.st[3]]); });
+window.SCORE = score; window.SHOT_INFO = SHOTS.map((s, i) => [START[i], s[0], s[1]]);
+
+const ink = createInk(stage); stage.onResize(() => ink.size());
+// Sets are built on first use, so a partial render only pays for what it shows.
+const make = { street: () => street({ en: true }), lobby: sets.lobby, cabin: sets.cabin, b1: () => sets.basement("b1"), b3: () => sets.basement("b3"), b4: sets.shelter, pump: sets.pump, section: sets.section, roof: sets.roof }, built = {};
+const need = n => built[n] ||= make[n]();
+const cam = new THREE.PerspectiveCamera(50, 1, .03, 500);
+const cast = { H: new Actor({ scarf: "#f2b705", bag: "#1f7a78", size: .94, ph: .1 }), G: new Actor({ scarf: "#f7f1e2", bag: "#c23b3b", long: 1, size: .82, ph: .4 }), U: new Actor({ scarf: "#7d8fa3", cap: "#2b3a55", size: 1.04, ph: .7 }), D: new Actor({ scarf: "#f2b705", size: 1.1, ph: .9 }) };
+// Props.
+const grp = f => { const g = new THREE.Group(); f(g); return g; };
+const photo = grp(g => sets.frame(g, 1, 1)), photo2 = grp(g => sets.frame(g, 2, 1)), wheel = sets.makeWheel();
+const duck = grp(g => { const y = toon("#ffd02e"); add(g, BALL, y, 0, .06, 0, .12, .085, .15); add(g, BALL, y, 0, .18, .07, .078, .078, .078); add(g, BALL, toon("#e8762a"), 0, .17, .155, .035, .016, .035); for (const s of [-1, 1]) add(g, BALL, flat("#17131a"), s * .035, .2, .132, .012, .016, .01); });
+const hat = grp(g => { add(g, sdf([[0, .07, -.01, 0, .09, -.01, .225, .22]], .018, .02, .09), toon("#2b3a55")); box(g, toon("#2b3a55"), 0, .1, .23, .27, .024, .17, .16); });
+const lantern = grp(g => { add(g, CYL, toon("#c8372d"), 0, .09, 0, .07, .03, .07); add(g, CYL, toon("#c8372d"), 0, -.1, 0, .08, .04, .08); add(g, CYL, flat("#fff0b0"), 0, 0, 0, .058, .17, .058); add(g, new THREE.TorusGeometry(.07, .01, 6, 16, Math.PI), toon("#2a3236"), 0, .1, 0); });
+const spoons = [0, 1, 2].map(() => grp(g => { box(g, toon("#c9ced0"), 0, 0, .06, .02, .012, .16); add(g, BALL, toon("#c9ced0"), 0, 0, .16, .032, .014, .042); }));
+const balls = Array.from({ length: 4 }, () => grp(g => add(g, BALL, flat("#26212b"), 0, 0, 0, 1, 1, 1))), tears = Array.from({ length: 4 }, () => grp(g => add(g, BALL, toon("#8fd0ee"), 0, 0, 0, 1, 1.25, .5)));
+const fillL = new THREE.PointLight("#bfe0ee", 0, 8, 1.2);
+const drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), toon("#dccfa8"), 420); drops.frustumCulled = false; drops.castShadow = false;
+const bubs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), toon("#cfeef0"), 60); bubs.frustumCulled = false; bubs.castShadow = false;
+const pov = {}; for (const p of ["fist", "open", "point"]) for (const r of [0, 1]) { const a = arm(p, !!r); pov[p + r] = a; cam.add(a); }
+const rnd = (() => { const r = createRng("fx"), a = Array.from({ length: 997 }, () => r()); return i => a[((Math.floor(i) % 997) + 997) % 997]; })(), J = new THREE.Object3D();
+const all = [photo, photo2, wheel, duck, hat, lantern, ...spoons, ...balls, ...tears];
+
+stage.start(T => {
+  T = Math.min(T, TOTAL - 1e-4); let i = START.length - 1; while (START[i] > T + 1e-6) i--;
+  const [d, name, draw] = SHOTS[i], t = Math.max(0, T - START[i]), u = clamp(t / d, 0, 1), set = need(name), sc = set.scene, { W, H, isPortrait: PT, ctx } = stage;
+  ctx.clearRect(0, 0, W, H); for (const k in cast) { cast[k].root.visible = false; cast[k].noCap = false; sc.add(cast[k].root); }
+  for (const o of all) { o.visible = false; sc.add(o); } for (const k in pov) pov[k].visible = false; sc.add(drops, bubs, fillL, cam); fillL.intensity = 0;
+  let nb = 0, nt = 0, ns = 0, shk = 0, bub = null, fin = null, end = 0; const b = ink.blur; b.dir.value.set(0, 0); b.zoom.value = 0; b.fade.value = 1; b.tint.value.set(0, 0, 0, 0); b.wob.value = 0; b.flash.value = 0;
+  const c = { ...cast, d, env: {}, drops: [], photo, photo2, wheel, hat,
+    cam(x, y, z, lx, ly, lz, f, sh = 0, roll = 0) { const k = sh + shk, n = s => noise2D(T * 7, s, 3) * k, g = s => noise2D(T * .6, s, 9) * .012; cam.position.set(x + n(1) + g(4), y + n(2) + g(5), z + n(3)); cam.up.set(0, 1, 0); cam.lookAt(lx + n(4), ly + n(5), lz); cam.rotateZ(roll + n(6) * .25); cam.fov = PT ? Math.min(100, 2 * Math.atan(Math.tan(f * Math.PI / 360) * 1.75) * 180 / Math.PI) : f; },
+    shake(k) { shk = k; }, fade(k) { b.fade.value = k; }, flash(k) { b.flash.value = clamp(k, 0, 1); }, tint(r, g, bl, a) { b.tint.value.set(r, g, bl, a); }, end(k) { end = k; },
+    under(s) { b.tint.value.set(.07, .22, .22, .46); b.wob.value = s + 1; },
+    put(o, x, y, z, rx = 0, ry = 0, rz = 0, s = 1) { o.visible = true; o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.setScalar(s); return o; },
+    ball(x, y, z, a, bb, cc) { const o = balls[nb++]; o.visible = true; o.position.set(x, y, z); o.scale.set(a, bb, cc); },
+    tear(x, y, z) { const o = tears[nt++]; o.visible = true; o.position.set(x, y, z); o.rotation.set(0, 0, 0); o.scale.set(.03, .034, .012); },
+    tearOn(A, q, k) { const o = tears[nt++], p = A.head.localToWorld(V(q * .1, -.02 - .1 * k, .185)); o.visible = true; o.position.copy(p); o.scale.set(.016, .024, .016); },
+    duckAt(x, y, z, s, sq = 1) { c.put(duck, x, y + .012 * Math.sin(s * 4), z, .05 * Math.sin(s * 3), Math.PI + .5 * Math.sin(s * .8), .07 * Math.sin(s * 3.7)); duck.scale.set(2 - sq, sq, 2 - sq).multiplyScalar(1.15); },
+    spoon(p, ry) { c.put(spoons[ns++], p.x, p.y + .03, p.z, 0, ry, 0); }, lampAt(p) { c.put(lantern, p.x, p.y - .12, p.z, 0, 0, .05 * Math.sin(T * 3)); },
+    wheelAt(A, k = 1) { const p = A.hand("a"); c.put(wheel, p.x - .05, p.y - .28 * k, p.z + .08, 0, .25, .3, .8); },
+    fillLight(x, y, z, k) { fillL.position.set(x, y, z); fillL.intensity = k; },
+    btn: l => { set.scene.updateMatrixWorld(); return set.lift.button(l); }, rim: a => V(Math.cos(a) * .42, 1.3 + Math.sin(a) * .42, -6.03),
+    splash(x, y, z, age, n = 14, pw = 1, seed = 0) { if (age < 0 || age > 1.3) return; for (let q = 0; q < n; q++) { const r = s => rnd(q * 7 + s + seed * 131), yy = y + (1 + r(1) * 3) * pw * age - 5 * age * age; if (yy < y - .05) continue; const a = r(2) * 6.28, v = (.3 + r(3) * 1.5) * pw; c.drops.push([x + Math.cos(a) * v * age, yy, z + Math.sin(a) * v * age, (.018 + r(4) * .04) * (1 + .4 * pw)]); } },
+    stream(x, z, y0, y1, s, n = 14, sp = .1) { for (let q = 0; q < n; q++) { const k = (s * 1.6 + q / n) % 1; c.drops.push([x + (rnd(q * 3) - .5) * 2 * sp, y0 + (y1 - y0) * k * k, z + (rnd(q * 3 + 1) - .5) * 2 * sp, .03 + .03 * rnd(q)]); } },
+    jet(s, x, z, y, n) { for (let q = 0; q < n; q++) { const k = (s * 2.2 + q / n) % 1; c.drops.push([x + (rnd(q) - .5) * .5 * k, .3 + y * rnd(q + 9) - 1.2 * k * k, z + 1.5 * k, .025 + .02 * rnd(q + 4)]); } },
+    feet(A, s) { const k = Math.floor(s * 5); for (let q = 0; q < 2; q++) { const ft = (k - q) / 5; if (ft < 0) continue; const p = A.root.position; c.splash(p.x + ((k - q) % 2 ? .15 : -.15), .3, p.z + (s - ft) * 5 + .1, s - ft, 9, .8, k - q); } },
+    bubbles(x, y, z, s) { bub = [x, y, z, s]; }, finger(p) { fin = p; },
+    pov(s, { run = 1, lunge = 0 }) { const k = Math.sin(s * 15.7) * run; for (const r of [1, 0]) { const q = r ? 1 : -1, l = r ? lunge : 0, a = pov[(l > .15 ? "open" : "fist") + r]; a.visible = true; a.position.set((.3 - .22 * l) * q, -.27 + k * q * .07 + .1 * l, -.6 - k * q * .1 - .32 * l); a.rotation.set(.5 - .2 * l, (.4 - .3 * l) * q, .2 * q + .9 * l); } },
+    // Child buried in the parent's chest. (x, z) is the parent, ry where they face.
+    hug(x, z, ry, s, k, wind = 0) { const f = [Math.sin(ry), Math.cos(ry)], r = [Math.cos(ry), -Math.sin(ry)], P3 = (a, b, y) => V(x + f[0] * a + r[0] * b, y, z + f[1] * a + r[1] * b), d = .64 - .22 * k, e = 1.1 - 1 * k, br = .01 * Math.sin(s * 2.2);
+      c.D.at(x, z, ry).pose({ ...REST, h: .8 + br, lean: .12 * k, hp: .3 * k, hr: -.12 * k, eye: e, smile: 1, fa: [-.13, .02, -.05], fb: [.16, .02, .12], wind }, s, { a: P3(lerp(.35, d + .2, k), -.1, 1.12), b: P3(lerp(.35, d + .17, k), .1, .98) });
+      c.H.at(x + f[0] * d, z + f[1] * d, ry + Math.PI).pose({ ...REST, h: .66 + br, lean: .2 * k, hp: .1, hr: .2 * k, hy: .55 * k, eye: e, smile: 1, wind }, s, { a: P3(lerp(.2, -.16, k), .1, 1.05), b: P3(lerp(.2, -.16, k), -.1, 1.14) }); },
+    // Small casts for the building cross-section.
+    trio(x, y, s, { p, gap = .8 }) { [[c.H, .0], [c.G, -1], [c.U, 1]].forEach(([A, o]) => A.at(x + o * gap, .2, 0, y).pose(p, s)); },
+    quad(x, y, s) { [[c.G, -1.05], [c.H, -.35], [c.D, .38], [c.U, 1.1]].forEach(([A, o]) => A.at(x + o, .2, 0, y).pose({ h: .8 + .01 * Math.sin(s * 30), smile: 1, a: [-.25, -.35, .1], b: [.25, -.35, .1] }, s)); },
+  };
+  cam.aspect = W / H; draw(t, u, c); set.update(T, c.env); if (c.noLift !== undefined && set.lift) set.lift.g.visible = true;
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  if (fin) { const a = pov.point1; a.visible = true; a.rotation.set(.42, .2, .1); const q = cam.worldToLocal(fin.clone()); a.position.copy(q).sub(V(-.036, 0, -.15).applyEuler(a.rotation)); }
+  const fill = (m, list, n) => { m.visible = list.length > 0; for (let q = 0; q < n; q++) { const e = list[q]; if (e) { J.position.set(e[0], e[1], e[2]); J.scale.setScalar(e[3]); } else { J.position.set(0, -999, 0); J.scale.setScalar(0); } J.updateMatrix(); m.setMatrixAt(q, J.matrix); } m.instanceMatrix.needsUpdate = true; };
+  fill(drops, c.drops, 420);
+  fill(bubs, bub ? Array.from({ length: 44 }, (_, q) => { const k = (bub[3] * .5 + rnd(q)) % 1, far = q > 22; return [far ? (rnd(q + 5) - .5) * 7 : bub[0] + (rnd(q + 5) - .5) * .9 + .06 * Math.sin(k * 20 + q), far ? k * 3.4 : bub[1] + k * 2, far ? -1.5 - rnd(q + 8) * 5 : bub[2] + (rnd(q + 8) - .5) * .7, .018 + .04 * rnd(q + 3)]; }) : [], 60);
+  const ground = name === "section" || name === "roof"; ink.uniforms.lens.value = ground ? 0 : .05; ink.uniforms.vig.value = name === "roof" ? .2 : .4;
+  ink.render(sc, cam);
+  if (end > .01) stage.drawText("THE END", W / 2, H * .3, { size: PT ? 120 : 150, weight: 800, family: "Kanit, sans-serif", color: "#fffaf0", align: "center", strokeColor: "#26212b", strokeWidth: 26, alpha: end, letterSpacing: 8 });
+});
+window.READY = true;
+</script>
+</body>
+</html>
