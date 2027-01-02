@@ -68,7 +68,7 @@ stage.start(t => {
     show("fist", 0, -.19, lerp(-.3, -.42, a) + .05 * b, -.56, .5, -.35, -.2);
   }
 
-  if (lobby) set.update(t, { open: doorAt(t) });
+  if (lobby) set.update(t, { open: doorAt(t), haze: 1 - smoothstep(-4, -1.5, lobbyZ(t)) });
   else {
     const splash = []; const s0 = Math.floor(t / STEP);
     if (t > 2.7) for (let i = 0; i < 3; i++) { const ft = (s0 - i) * STEP; if (ft > 2.6 && !(t >= CUT2 && ft < CUT2) && streetZ(ft) > -30) splash.push({ x: streetX(ft) + ((s0 - i) % 2 ? .22 : -.22), z: streetZ(ft) - 1.5, age: t - ft }); }

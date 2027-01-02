@@ -1,7 +1,9 @@
 // First-person hands and full-body characters.
 import * as THREE from "three";
 import { V, toon, flat, add, sdf as rawSdf, box, BALL } from "./toon.js";
-const SKIN = "#e9a87c";
+// Stick figures are the default cast; ?cast=human brings the first design back.
+export const STICK = new URLSearchParams(location.search).get("cast") !== "human";
+const SKIN = "#e9a87c", LINE = "#26212b", SCARF = "#f2b705";
 const skin = c => toon(c || SKIN);
 const cache = new Map();
 const once = (key, f) => cache.get(key) || (cache.set(key, f()), cache.get(key));
@@ -31,8 +33,29 @@ function handGeo(pose) {
   else p.push([-.03, -.008, .025, -.05, -.028, -.02, .0165, .0135], [-.05, -.028, -.02, -.018, -.045, -.052, .013, .011]);
   return sdf(p, .0036, .009);
 }
-export function arm(pose, right = true, coat = "#f2b705") {
+function stickHandGeo(pose) {
+  const p = [[0, 0, .78, 0, 0, .03, .03, .021]];
+  if (pose === "fist") p.push([-.014, -.006, -.012, .016, -.006, -.012, .043, .041], [-.03, -.02, .01, -.034, -.034, -.034, .0135, .0125]);
+  else {
+    p.push([-.012, 0, .005, .012, 0, .005, .025, .025]);
+    CURL[pose].forEach((c, i) => {
+      if (pose === "point" && i) { p.push([-.01 + i * .013, -.004, -.02, -.01 + i * .013, -.03, -.03, .014, .014]); return; }
+      const fan = pose === "open" ? (i - 1.5) * .3 : 0, s = [.95, 1.08, 1.02, .85][i];
+      let x = pose === "point" ? -.034 : -.02 + i * .0135, y = 0, z = -.01, a = 0;
+      [.055, .045, .036].forEach((l, j) => { a += c[j]; const q = [x + Math.sin(fan) * l * s, y - Math.sin(a) * l * s, z - Math.cos(a) * Math.cos(fan) * l * s]; p.push([x, y, z, ...q, .0108, .0104]); [x, y, z] = q; });
+    });
+    p.push([-.012, 0, .012, -.052, -.008, -.012, .0115, .011], [-.052, -.008, -.012, -.074, -.01, -.046, .011, .0105]);
+  }
+  return sdf(p, .0036, .007);
+}
+export function arm(pose, right = true, coat = SCARF) {
   const g = new THREE.Group();
+  if (STICK) {
+    add(g, once("s" + pose, () => stickHandGeo(pose)), flat(LINE));
+    add(g, sdf([[0, 0, .1, 0, 0, .15, .036, .038]], .005, .01), toon(coat)); // wristband matches the scarf
+    if (!right) g.scale.x = -1;
+    return g;
+  }
   add(g, once("h" + pose, () => handGeo(pose)), skin());
   if (pose === "point") add(g, BALL, toon("#f7cdb0"), -.0345, .0085, -.134, .0062, .003, .008, .1);
   add(g, once("cuff", () => sdf([[0, 0, .105, 0, 0, .125, .043, .045]], .006, .01)), toon("#1f7a78"));
@@ -43,7 +66,38 @@ export function arm(pose, right = true, coat = "#f2b705") {
 }
 
 // Full-body character facing +z, feet at y = 0. Joint angles in radians.
+function stick(o) {
+  const { coat = "#f2b705", hair = "#1d1a22", bag, long, cap, dark, rain, run, armL = .12, armR = .12, elbow = .15, legL = 0, legR = 0, kneeL = 0, kneeR = 0, mood = 0 } = o;
+  const g = new THREE.Group(), R = .014, r = .034, ln = flat(LINE), limbs = [[0, 1.42, 0, 0, .84, 0, r, r]];
+  for (const [s, a, k] of [[-1, legL, kneeL], [1, legR, kneeR]]) {
+    const out = run ? .03 : .1, K = [s * out, .84 - Math.cos(a) * .4, Math.sin(a) * .4], b = a - k;
+    const F = [s * out * 1.7, K[1] - Math.cos(b) * .4, K[2] + Math.sin(b) * .4];
+    limbs.push([0, .84, 0, ...K, r, r], [...K, ...F, r, r], [...F, F[0] + s * .02, F[1] - .005, F[2] + .1, r, r]);
+  }
+  for (const [s, a] of [[-1, armL], [1, armR]]) {
+    const out = run ? .25 : a + .28, sw = run ? a : 0, w = sw + (run ? 1.3 : elbow);
+    const E = [s * Math.sin(out) * .3, 1.3 - Math.cos(sw) * Math.cos(out) * .28, Math.sin(sw) * .28];
+    const H = [E[0] + s * Math.sin(out) * .12, E[1] - Math.cos(w) * .28, E[2] + Math.sin(w) * .28];
+    limbs.push([0, 1.3, 0, ...E, r, r], [...E, ...H, r, r], [...H, ...H.map(v => v + .001), .05, .05]);
+  }
+  add(g, sdf(limbs, R, .02), ln);
+  const hd = new THREE.Group(); hd.position.set(0, 1.64, .01); g.add(hd); g.head = hd;
+  add(hd, BALL, toon(dark ? LINE : "#fffaf0"), 0, 0, 0, .215, .215, .2);
+  if (dark) for (const s of [-1, 1]) add(hd, BALL, flat(o.eyes || "#ffd27a"), s * .075, .02, .186, .022, .022, .012);
+  else {
+    for (const s of [-1, 1]) { add(hd, BALL, flat("#17131a"), s * .075, .02, .183, .021, .033 + mood * .006, .014); box(hd, flat("#17131a"), s * .078, .098 + mood * .012, .168, .07, .014, .016, -.45, 0, s * (-.08 + mood * .3)); }
+    add(hd, BALL, flat("#17131a"), 0, -.085, .176, .036 - mood * .008, .009 + mood * .02, .012);
+  }
+  if (long) add(hd, sdf([[0, .05, -.035, 0, .055, -.035, .205, .205], [0, .12, -.2, 0, .1, -.29, .05, .065], [0, .1, -.29, .02, -.2, -.33, .065, .03]], .016, .03), toon(hair));
+  if (cap) { add(hd, sdf([[0, .07, -.01, 0, .09, -.01, .225, .22]], .018, .02, .09), toon(cap)); box(hd, toon(cap), 0, .1, .23, .27, .024, .17, .16); }
+  // The scarf is the one piece of clothing, so it carries each character's colour.
+  const sc = toon(coat), tail = run ? [[.02, 1.4, -.09, .05, 1.37, -.34, .045, .05], [.05, 1.37, -.34, .02, 1.42, -.56, .05, .055]] : [[.07, 1.38, .08, .1, 1.08, .09, .042, .055]];
+  add(g, sdf([[-.06, 1.41, .03, .06, 1.41, .03, .062, .062], [-.06, 1.41, -.03, .06, 1.41, -.03, .062, .062], ...tail], R, .03), sc);
+  if (bag) { add(g, sdf([[-.07, 1.24, -.16, .07, 1.24, -.16, .1, .1], [-.07, 1, -.17, .07, 1, -.17, .11, .11]], .018, .08), toon(bag)); }
+  return g;
+}
 export function person(o = {}) {
+  if (STICK) return stick(o);
   const { coat = "#f2b705", trim = "#1f7a78", legs = "#33415c", shoe = "#1f7a78", hair = "#1d1a22", bag, long, cap, dark, rain,
     armL = .12, armR = .12, elbow = .15, legL = 0, legR = 0, kneeL = 0, kneeR = 0, tone, mood = 0 } = o;
   const g = new THREE.Group(), R = .021, M = c => dark ? toon(dark) : toon(c);

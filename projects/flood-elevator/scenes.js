@@ -1,7 +1,7 @@
 // Six sets for the flood film. Every builder returns { scene, update(t) }, a pure function of t.
 import * as THREE from "three";
 import { V, toon, flat, tex, add, box, BOX, PLANE, BALL, CYL } from "./toon.js";
-import { arm, person } from "./cast.js";
+import { arm, person, STICK } from "./cast.js";
 import { createRng, noise2D, TAU } from "/core/runtime/motion.js";
 const FONT = "Kanit";
 const vgrad = stops => tex(4, 512, (c, w, h) => {
@@ -229,10 +229,10 @@ export function lobby() {
   const car_ = lift(s, { open: .92 }), doors = [-1, 1].map(q => car_.getObjectByName("door" + q)); bulb(s, "#ffe9c0", 5, 0, 2.2, 1); bulb(s, "#ffdca8", 2.6, 0, 2.6, -1.6, 7);
   box(s, toon("#f2b233"), 0, 2.98, -.28, 1.5, .46, .32); add(s, PLANE, flat("#fff", { map: word("ลิฟต์", "#5a1c00", "#ffc94a", 512, 160, 130) }), 0, 2.98, -.445, 1.44, .42, 1, 0, Math.PI);
   box(s, toon("#15131a"), 0, 2.53, -.16, .62, .28, .1); add(s, PLANE, flat("#fff", { map: word("▼ G", "#ffab2e", "#15131a", 256, 116, 92) }), 0, 2.53, -.215, .58, .25, 1, 0, Math.PI);
-  glow(s, "#ffb347", .32, 0, 1.4, -.5, 5, 5).rotation.y = Math.PI;
+  const haze = glow(s, "#ffb347", .32, 0, 1.4, -.5, 5, 5); haze.rotation.y = Math.PI;
   add(s, PLANE, toon("#fff", { map: word("บันไดหนีไฟ ✕", "#fff", "#c8372d", 512, 200, 74) }), -2.25, 1.9, -.09, 1.3, .5, 1, 0, Math.PI);
   add(s, CYL, toon("#b5583a"), 1.95, .3, -.55, .3, .6, .3); for (let i = 0; i < 9; i++) add(s, BALL, toon(i % 2 ? "#3f8a4e" : "#5aa85e"), 1.95 + Math.cos(i * 2.4) * .28, 1 + i * .07, -.55 + Math.sin(i * 2.4) * .2, .13, .42, .07, Math.sin(i) * .5, i, Math.cos(i * 2.4) * -.7);
-  return { scene: s, update(t, o = {}) { w.uniforms.t.value = -t; doors.forEach((d, i) => { d.position.x = (i ? 1 : -1) * (.4 + (o.open ?? .92) * .74); }); } };
+  return { scene: s, update(t, o = {}) { w.uniforms.t.value = -t; haze.material.opacity = .32 * (o.haze ?? 1); doors.forEach((d, i) => { d.position.x = (i ? 1 : -1) * (.4 + (o.open ?? .92) * .74); }); } };
 }
 export function cabin() {
   const s = lit("#0c1416", "#fff0c0", .9, "#cfe8dc", "#7a4a30", 1.15, [-1.4, 5, 3.2], 3);
@@ -249,9 +249,9 @@ export function dark() {
   for (const q of [-1, 1]) { box(s, con, q * 3.4, 1.7, -10, .2, 3.4, 20); for (let i = 0; i < 4; i++) box(s, toon("#c79a2e"), q * 2.7, 1.7, -3.4 - i * 4, .55, 3.4, .55); }
   box(s, con, 0, 3.42, -10, 7, .1, 20); box(s, con, 0, 1.7, -19, 7, 3.4, .1);
   for (let i = 0; i < 3; i++) add(s, CYL, toon("#7a3a30"), -1.5 + i * .35, 3.15, -10, .08, 20, .08, Math.PI / 2);
-  const me = person({ rain: 1, bag: "#1f7a78", mood: 0, armL: .1, armR: .1 }); me.position.set(.1, 0, -6.4); s.add(me);
+  const me = person({ rain: 1, bag: "#1f7a78", mood: 0, armL: .1, armR: .1, dark: STICK && "#232b30" }); me.position.set(.1, 0, -6.4); s.add(me);
   me.traverse(o => { o.receiveShadow = false; });
-  const face = add(me.head, BALL, flat("#070a0c"), 0, .02, .035, .168, .2, .165); face.castShadow = false;
+  if (!STICK) { const face = add(me.head, BALL, flat("#070a0c"), 0, .02, .035, .168, .2, .165); face.castShadow = false; }
   box(s, toon("#e8eef0"), 0, 3.3, -6.6, 1.3, .08, .3); box(s, flat("#f2fbff"), 0, 3.24, -6.6, 1.2, .05, .2);
   const l = new THREE.SpotLight("#d8f3ff", 60, 9, .62, .25, 1.3); l.position.set(0, 3.2, -6.3); l.target.position.set(0, 0, -6.4); l.castShadow = true; s.add(l, l.target);
   const cone = new THREE.Mesh(new THREE.ConeGeometry(2, 3.2, 40, 1, true), flat("#9fd8e8", { transparent: true, opacity: .1, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); cone.position.set(0, 1.62, -6.5); bulb(s, "#cfeaf5", 5, 0, 2.6, -4.6, 5); cone.layers.set(1); s.add(cone);
@@ -295,4 +295,4 @@ export function cast() {
   const discs = who.map(() => { const d = add(s, new THREE.CircleGeometry(.52, 48), toon("#b7c9bb"), 0, .005, 0, 1, 1, 1, -Math.PI / 2); d.layers.set(1); return d; });
   return { scene: s, who, discs, update() {} };
 }
-export { arm };
+export { arm, STICK };
